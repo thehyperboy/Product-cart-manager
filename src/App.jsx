@@ -1,32 +1,45 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Plus, X } from 'lucide-react';
 
-function App({ onBack }) {
-  const [products, setProducts] = useState(() => {
-    const stored = localStorage.getItem('products');
-    return stored ? JSON.parse(stored) : [];
+const emptyProduct = { name: '', image: '', price: '', info: '', featured: false };
+
+function createProductId() {
+  return crypto.getRandomValues(new Uint32Array(4)).join('-');
+}
+
+function loadProducts() {
+  const stored = localStorage.getItem('products');
+  if (!stored) return [];
+
+  // Migrate old cards once. The existing save effect persists their IDs.
+  const seen = new Set();
+  return JSON.parse(stored).map((product) => {
+    let id = product.id;
+    if (id == null || id === '' || seen.has(String(id))) {
+      id = createProductId();
+    }
+    seen.add(String(id));
+    return { featured: false, ...product, id };
   });
-  // Featured products: store featured status in product object
+}
+
+function App({ onBack }) {
+  const [products, setProducts] = useState(loadProducts);
   const [search, setSearch] = useState('');
   const [showForm, setShowForm] = useState(false);
-  const [editing, setEditing] = useState(null);
-  const [formData, setFormData] = useState({
-    name: '',
-    image: '',
-    price: '',
-    info: '',
-    featured: false
-  });
+  const [formData, setFormData] = useState(emptyProduct);
+  const editing = formData.id != null;
+  const filteredProducts = products.filter((p) =>
+    p.name.toLowerCase().includes(search.toLowerCase())
+  );
 
   useEffect(() => {
-    console.log('Saving to localStorage:', products);
     localStorage.setItem('products', JSON.stringify(products));
   }, [products]);
 
   const resetForm = () => {
-    setFormData({ name: '', image: '', price: '', info: '' });
+    setFormData(emptyProduct);
     setShowForm(false);
-    setEditing(null);
   };
 
   const handleInputChange = (e) => {
@@ -40,28 +53,30 @@ function App({ onBack }) {
   const handleFormSubmit = (e) => {
     e.preventDefault();
     if (!formData.name || !formData.price) return; // Basic validation
-    if (editing !== null) {
-      setProducts((prev) => prev.map((p, i) => (i === editing ? formData : p)));
+    if (editing) {
+      setProducts((prev) => prev.map((p) => (p.id === formData.id ? formData : p)));
     } else {
-      setProducts((prev) => [...prev, formData]);
+      const product = { ...formData, id: createProductId() };
+      setProducts((prev) => [...prev, product]);
     }
     resetForm();
   };
 
   // Toggle featured status for a product
-  const handleToggleFeatured = (index) => {
-    setProducts((prev) => prev.map((p, i) => i === index ? { ...p, featured: !p.featured } : p));
+  const handleToggleFeatured = (id) => {
+    setProducts((prev) => prev.map((p) =>
+      p.id === id ? { ...p, featured: !p.featured } : p
+    ));
   };
 
-  const handleDeleteProduct = (index) => {
+  const handleDeleteProduct = (id) => {
     if (window.confirm('Are you sure you want to delete this product?')) {
-      setProducts((prev) => prev.filter((_, i) => i !== index));
+      setProducts((prev) => prev.filter((p) => p.id !== id));
     }
   };
 
-  const handleEditProduct = (index) => {
-    setFormData(products[index]);
-    setEditing(index);
+  const handleEditProduct = (product) => {
+    setFormData(product);
     setShowForm(true);
   };
 
@@ -95,8 +110,8 @@ function App({ onBack }) {
         <div style={{ marginBottom: '2rem' }}>
           <h2 style={{ fontSize: '2rem', color: '#222', marginBottom: '1rem' }}>Featured Products</h2>
           <div className="product-list" style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
-            {products.filter(p => p.featured).slice(0, 3).map((product, idx) => (
-              <div className="product-card" key={idx} style={{ border: '2px solid #ffd700', boxShadow: '0 0 10px #ffe066' }}>
+            {products.filter(p => p.featured).slice(0, 3).map((product) => (
+              <div className="product-card" key={product.id} style={{ border: '2px solid #ffd700', boxShadow: '0 0 10px #ffe066' }}>
                 <div className="card-image-container">
                   {product.image ? (
                     <img src={product.image} alt={product.name} className="card-image" />
@@ -117,11 +132,11 @@ function App({ onBack }) {
 
       {/* Product List with Search and Featured Toggle */}
       <div className="product-list">
-        {products.filter(p => p.name.toLowerCase().includes(search.toLowerCase())).length === 0 ? (
+        {filteredProducts.length === 0 ? (
           <p style={{ textAlign: 'center', marginTop: '2rem' }}>No products found.</p>
         ) : (
-          products.filter(p => p.name.toLowerCase().includes(search.toLowerCase())).map((product, idx) => (
-            <div className="product-card" key={idx}>
+          filteredProducts.map((product) => (
+            <div className="product-card" key={product.id}>
               <div className="card-image-container">
                 {product.image && (
                   <img
@@ -146,13 +161,13 @@ function App({ onBack }) {
               <p className="product-price">${product.price}</p>
               <p className="product-info">{product.info}</p>
               <div style={{display: 'flex', gap: '0.5rem', alignItems: 'center'}}>
-                <button className="btn edit" onClick={() => handleEditProduct(idx)} style={{marginRight: '0.5rem'}}>
+                <button className="btn edit" onClick={() => handleEditProduct(product)} style={{marginRight: '0.5rem'}}>
                   Edit
                 </button>
-                <button className="btn delete" onClick={() => handleDeleteProduct(idx)}>
+                <button className="btn delete" onClick={() => handleDeleteProduct(product.id)}>
                   <X size={16} /> Delete
                 </button>
-                <button className="btn" style={{marginLeft: '0.5rem', background: product.featured ? '#ffd700' : '#eee', color: '#222'}} onClick={() => handleToggleFeatured(idx)}>
+                <button className="btn" style={{marginLeft: '0.5rem', background: product.featured ? '#ffd700' : '#eee', color: '#222'}} onClick={() => handleToggleFeatured(product.id)}>
                   {product.featured ? 'Unfeature' : 'Feature'}
                 </button>
               </div>
